@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>File Encryption Tool</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="matrix-bg"></div>
+
+    <div class="container">
+        <header>
+            <div class="logo">
+                <span class="lock-icon">&#128274;</span>
+                <h1>File Encryption</h1>
+            </div>
+            <p class="subtitle">Keep Your Files Safe and Secure</p>
+        </header>
+
+        <div class="tabs">
+            <button class="tab-btn active" onclick="showTab('encrypt')">
+                <span>&#128274;</span> Encrypt
+            </button>
+            <button class="tab-btn" onclick="showTab('decrypt')">
+                <span>&#128275;</span> Decrypt
+            </button>
+        </div>
+
+        <!-- ENCRYPTION SECTION -->
+        <div id="encrypt-tab" class="tab-content active">
+            <div class="section">
+                <h2><span class="icon">🔑</span> Step 1: Generate Encryption Key</h2>
+                <p class="info">Create a unique key to protect your files. Make sure to download and save it somewhere safe!</p>
+                <button class="btn btn-primary" onclick="generateKey()">
+                    <span>&#128273;</span> Generate Secret Key
+                </button>
+                <div id="key-display" class="key-box" style="display: none;">
+                    <p><strong>Your Secret Key:</strong></p>
+                    <code id="key-value"></code>
+                    <button class="btn btn-success" onclick="downloadKey()">
+                        <span>&#8595;</span> Download Key File
+                    </button>
+                </div>
+            </div>
+
+            <div class="section">
+                <h2><span class="icon">📁</span> Step 2: Encrypt Your File</h2>
+                <p class="info">Choose a file to encrypt. You'll receive a special code (hash) to verify your file later.</p>
+                <div class="file-upload">
+                    <input type="file" id="file-to-encrypt" accept="*/*">
+                    <button class="btn btn-primary" onclick="encryptFile()">
+                        <span>&#128274;</span> Encrypt File
+                    </button>
+                </div>
+                <div id="encrypt-result" class="result-box" style="display: none;"></div>
+            </div>
+        </div>
+
+        <!-- DECRYPTION SECTION -->
+        <div id="decrypt-tab" class="tab-content">
+            <div class="section">
+                <h2><span class="icon">🔓</span> Decrypt Your File</h2>
+                <p class="info">Upload your encrypted file and key, then enter the hash code to unlock your file.</p>
+
+                <div class="form-group">
+                    <label>Encrypted File:</label>
+                    <input type="file" id="encrypted-file" accept="*/*">
+                </div>
+
+                <div class="form-group">
+                    <label>Key File:</label>
+                    <input type="file" id="key-file" accept=".key">
+                </div>
+
+                <div class="form-group">
+                    <label>Hash Code:</label>
+                    <input type="text" id="hash-input" placeholder="Paste your hash code here" class="hash-input">
+                </div>
+
+                <button class="btn btn-warning" onclick="decryptFile()">
+                    <span>&#128275;</span> Decrypt & Verify
+                </button>
+
+                <div id="decrypt-result" class="result-box" style="display: none;"></div>
+            </div>
+        </div>
+
+        <footer>
+            <p>💡 Tip: Keep your encryption key safe! You'll need it to decrypt your files later.</p>
+        </footer>
+    </div>
+
+    <script>
+        function showTab(tab) {
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+
+            document.getElementById(tab + '-tab').classList.add('active');
+            event.target.closest('.tab-btn').classList.add('active');
+        }
+
+        async function generateKey() {
+            try {
+                const response = await fetch('/generate-key', { method: 'POST' });
+                const data = await response.json();
+
+                if (data.key) {
+                    document.getElementById('key-value').textContent = data.key;
+                    document.getElementById('key-display').style.display = 'block';
+                    showNotification('Key generated successfully!', 'success');
+                } else {
+                    showNotification('Error generating key', 'error');
+                }
+            } catch (error) {
+                showNotification('Error: ' + error.message, 'error');
+            }
+        }
+
+        async function downloadKey() {
+            try {
+                const response = await fetch('/download-key', { method: 'POST' });
+                const blob = await response.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'encryption_key.key';
+                a.click();
+                showNotification('Key file downloaded!', 'success');
+            } catch (error) {
+                showNotification('Error downloading key', 'error');
+            }
+        }
+
+        async function encryptFile() {
+            const fileInput = document.getElementById('file-to-encrypt');
+            if (!fileInput.files.length) {
+                showNotification('Please select a file to encrypt', 'error');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+
+            try {
+                const response = await fetch('/encrypt', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    const resultBox = document.getElementById('encrypt-result');
+                    resultBox.innerHTML = `
+                        <div class="success">
+                            <h3>&#9989; File Encrypted Successfully!</h3>
+                            <p><strong>File Hash (Save this!):</strong></p>
+                            <code class="hash-code">${data.hash}</code>
+                            <p class="warning">📌 Important: Copy and save this hash code! You'll need it when decrypting your file.</p>
+                            <button class="btn btn-success" onclick="downloadEncrypted('${data.file_id}')">
+                                <span>&#8595;</span> Download Encrypted File
+                            </button>
+                        </div>
+                    `;
+                    resultBox.style.display = 'block';
+                    showNotification('File encrypted successfully!', 'success');
+                } else {
+                    showNotification(data.error || 'Encryption failed', 'error');
+                }
+            } catch (error) {
+                showNotification('Error: ' + error.message, 'error');
+            }
+        }
+
+        function downloadEncrypted(fileId) {
+            window.location.href = `/download-encrypted/${fileId}`;
+        }
+
+        async function decryptFile() {
+            const encryptedFile = document.getElementById('encrypted-file').files[0];
+            const keyFile = document.getElementById('key-file').files[0];
+            const hash = document.getElementById('hash-input').value.trim();
+
+            if (!encryptedFile || !keyFile || !hash) {
+                showNotification('Please provide all required fields', 'error');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('encrypted_file', encryptedFile);
+            formData.append('key_file', keyFile);
+            formData.append('hash', hash);
+
+            try {
+                const response = await fetch('/decrypt', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    const resultBox = document.getElementById('decrypt-result');
+                    resultBox.innerHTML = `
+                        <div class="success">
+                            <h3>&#9989; ${data.message}</h3>
+                            <button class="btn btn-success" onclick="downloadDecrypted('${data.file_id}')">
+                                <span>&#8595;</span> Download Decrypted File
+                            </button>
+                        </div>
+                    `;
+                    resultBox.style.display = 'block';
+                    showNotification('Decryption successful!', 'success');
+                } else {
+                    showNotification(data.error || 'Decryption failed', 'error');
+                    document.getElementById('decrypt-result').innerHTML = `
+                        <div class="error">
+                            <h3>&#10060; Decryption Failed</h3>
+                            <p>${data.error}</p>
+                        </div>
+                    `;
+                    document.getElementById('decrypt-result').style.display = 'block';
+                }
+            } catch (error) {
+                showNotification('Error: ' + error.message, 'error');
+            }
+        }
+
+        function downloadDecrypted(fileId) {
+            window.location.href = `/download-decrypted/${fileId}`;
+        }
+
+        function showNotification(message, type) {
+            const notification = document.createElement('div');
+            notification.className = `notification ${type}`;
+            notification.textContent = message;
+            document.body.appendChild(notification);
+
+            setTimeout(() => {
+                notification.classList.add('show');
+            }, 100);
+
+            setTimeout(() => {
+                notification.classList.remove('show');
+                setTimeout(() => notification.remove(), 300);
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
